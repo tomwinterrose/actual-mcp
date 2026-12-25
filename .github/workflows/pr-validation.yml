@@ -125,3 +125,46 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npm run test:e2e
+
+  privacy-containers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      POLICY_SHA256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build both isolated targets
+        run: |
+          docker compose -f compose.example.yaml config --quiet
+          docker build --target exporter -t synthetic-exporter .
+          docker build --target mcp -t synthetic-reader .
+      - name: Verify reader isolation without an external network
+        run: |
+          mkdir -p private/snapshot private/socket
+          echo '{"keys":[]}' > private/jwks.json
+          echo '{}' > private/snapshot/report.json
+          sudo chown -R 1000:1000 private
+          docker compose -f compose.example.yaml run -T --no-deps --rm --build mcp node --input-type=module - <<'JS'
+          import assert from 'node:assert/strict'
+          import fs from 'node:fs'
+          import os from 'node:os'
+          import http from 'node:http'
+          assert.equal(process.getuid(),1000)
+          assert.ok(Object.values(os.networkInterfaces()).flat().every(i=>i.internal))
+          assert.ok(!Object.keys(process.env).some(key=>key.startsWith('ACTUAL_')))
+          for(const path of ['/run/secrets/key','/config/categories.json','/app/build/private/refresh.js','/app/node_modules/@actual-app/api'])assert.ok(!fs.existsSync(path))
+          assert.throws(()=>fs.writeFileSync('/snapshot/report.json','x'),{code:'EROFS'})
+          await import('./build/index.js')
+          const req=http.request({socketPath:'/socket/mcp.sock',method:'POST',path:'/mcp'},response=>{
+            assert.equal(response.statusCode,401)
+            process.exit(0)
+          })
+          req.end()
+          JS
+      - name: Verify native module and redacted exporter failure
+        run: |
+          docker run --rm --network none synthetic-exporter node -e "new (require('better-sqlite3'))(':memory:').close()"
+          if output=$(docker run --rm --network none synthetic-exporter node build/private/exporter.js 2>&1); then exit 1; fi
+          test -z "$output"

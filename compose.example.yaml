@@ -1,0 +1,51 @@
+x-common: &common
+  user: '1000:1000'
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ['no-new-privileges:true']
+  cpus: 1
+  pids_limit: 96
+  mem_limit: 256m
+  memswap_limit: 256m
+  restart: unless-stopped
+  environment: &production
+    NODE_ENV: production
+    POLICY_SHA256: ${POLICY_SHA256:?Set the category policy digest}
+services:
+  exporter:
+    <<: *common
+    build: { context: ., target: exporter }
+    mem_limit: 2g
+    memswap_limit: 2g
+    networks: [actual-only]
+    tmpfs: ['/tmp:rw,noexec,nosuid,nodev,size=1g,mode=1777']
+    environment:
+      <<: *production
+      ACTUAL_SERVER_URL: https://actual.example.invalid
+      ACTUAL_BUDGET_SYNC_ID: replace-me
+      CURRENCY: USD
+      ENCRYPTED: 'false'
+    secrets: [key]
+    volumes:
+      - ./private/policy:/config:ro
+      - ./private/snapshot:/snapshot
+  mcp:
+    <<: *common
+    build: { context: ., target: mcp }
+    network_mode: none
+    environment:
+      <<: *production
+      RESOURCE: https://budget.example.invalid/mcp
+      ISSUER: https://auth.example.invalid
+      SUBJECT: replace-me
+    volumes:
+      - ./private/jwks.json:/config/jwks.json:ro
+      - ./private/snapshot:/snapshot:ro
+      - ./private/socket:/socket
+secrets:
+  key:
+    file: ./private/key
+networks:
+  actual-only:
+    external: true
+    name: actual-export-internal
