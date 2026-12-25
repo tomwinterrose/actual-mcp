@@ -68,7 +68,9 @@ export function application(
         algorithms: ['RS256'],
         typ: 'at+jwt',
         requiredClaims: ['exp', 'iat'],
+        maxTokenAge: 900,
       });
+      if (payload.exp === undefined || payload.iat === undefined || payload.exp - payload.iat > 900) throw Error();
       if (typeof payload.scope !== 'string' || !payload.scope.split(' ').includes('budget.read')) {
         res.set('WWW-Authenticate', challenge + ', error="insufficient_scope"').sendStatus(403);
         return;

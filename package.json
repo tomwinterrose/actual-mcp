@@ -1,26 +1,15 @@
 {
   "name": "actual-mcp",
-  "mcpName": "io.github.s-stefanov/actual-mcp",
   "version": "1.15.1",
-  "description": "Actual Budget MCP server exposing API functionality",
+  "description": "Private household aggregate reports",
   "private": true,
   "main": "build/index.js",
   "types": "build/index.d.ts",
   "type": "module",
-  "bin": {
-    "actual-mcp": "build/index.js"
-  },
-  "files": [
-    "build",
-    "README.md",
-    "LICENSE",
-    "server.json"
-  ],
   "scripts": {
     "build": "tsc -p tsconfig.build.json && node -e \"require('fs').chmodSync('build/index.js', '755')\"",
     "watch": "tsc --watch",
     "start": "tsx src/index.ts",
-    "sync:server-json": "tsx src/registry/sync-server-json-version.ts",
     "test": "npm run test:unit",
     "test:unit": "vitest run",
     "test:unit:watch": "vitest",
@@ -33,8 +22,7 @@
     "format:check": "prettier --check .",
     "type-check": "tsc --noEmit",
     "type-check:e2e": "tsc --noEmit -p e2e/tsconfig.json",
-    "quality": "npm run lint && npm run format:check && npm run type-check",
-    "prepublishOnly": "npm run build"
+    "quality": "npm run lint && npm run format:check && npm run type-check"
   },
   "dependencies": {
     "@actual-app/api": "26.12.0",
@@ -64,16 +52,13 @@
     "vite-tsconfig-paths": "6.1.1",
     "vitest": "5.0.0"
   },
-  "publishConfig": {
-    "access": "public"
-  },
-  "homepage": "https://github.com/s-stefanov/actual-mcp",
+  "homepage": "https://github.com/tomwinterrose/actual-mcp",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/s-stefanov/actual-mcp.git"
+    "url": "git+https://github.com/tomwinterrose/actual-mcp.git"
   },
   "bugs": {
-    "url": "https://github.com/s-stefanov/actual-mcp/issues"
+    "url": "https://github.com/tomwinterrose/actual-mcp/issues"
   },
   "keywords": [
     "mcp",

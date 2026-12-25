@@ -7,6 +7,7 @@ export const label = z
   .refine((v) => !Object.hasOwn(Object.prototype, v));
 const cents = z.number().int();
 export const snapshot = z.strictObject({
+  policy: z.string().regex(/^[a-f0-9]{64}$/),
   refreshedAt: z.iso.datetime(),
   currency: z.string().regex(/^[A-Z]{3}$/),
   months: z
@@ -38,6 +39,7 @@ export function report(name: string, args: unknown, read: () => unknown): Record
   const distance = index(end) - index(start);
   if (distance < 0 || distance > 11) throw Error('Invalid range');
   const data = snapshot.parse(read());
+  if (data.policy !== process.env.POLICY_SHA256) throw Error('Policy mismatch');
   const age = Date.now() - Date.parse(data.refreshedAt);
   if (age < 0) throw Error('Unavailable');
   const meta = { currency: data.currency, unit: 'cents', refreshedAt: data.refreshedAt };

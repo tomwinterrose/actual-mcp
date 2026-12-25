@@ -1,3 +1,6 @@
+import { snapshot } from './report.js';
+import { verifyAccess } from './access.js';
+import { history, policyId, checkpoint, settledBefore } from './history.js';
 import { readFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { aggregate, policy } from './aggregate.js';
 import { publish } from './publish.js';
@@ -6,20 +9,34 @@ export async function refresh(root = ''): Promise<void> {
   const api = await import('@actual-app/api');
   const dataDir = mkdtempSync('/tmp/budget-');
   try {
+    const dir = root + '/snapshot';
+    const categories = root + '/config/categories.json';
+    const expected = process.env.POLICY_SHA256;
+    const readPolicy = (): string => {
+      try {
+        const raw = readFileSync(categories, 'utf8');
+        if (policyId(raw) === expected) return raw;
+      } catch {
+        /* Missing policies also invalidate the last publication. */
+      }
+      rmSync(dir + '/report.json', { force: true });
+      throw Error('Policy unavailable');
+    };
+    const allowed = policy.parse(JSON.parse(readPolicy()));
+    if (!expected) throw Error();
+    const { months, through } = history(dir, expected);
     const serverURL = new URL(process.env.ACTUAL_SERVER_URL!);
     const sessionToken = file(root + '/run/secrets/key');
-    if (!sessionToken || serverURL.protocol !== 'https:') throw Error();
-    const allowed = policy.parse(JSON.parse(file(root + '/config/categories.json')));
+    await verifyAccess(serverURL, sessionToken, process.env.ACTUAL_BUDGET_SYNC_ID!);
     await api.init({ dataDir, serverURL: serverURL.href, sessionToken });
     await api.downloadBudget(
       process.env.ACTUAL_BUDGET_SYNC_ID!,
       process.env.ENCRYPTED === 'true' ? { password: file(root + '/run/secrets/encryption') } : undefined
     );
     const accounts = (await api.getAccounts()).filter((a) => !a.offbudget);
-    const months = [];
-    const current = new Date().toISOString().slice(0, 7);
+    const current = settledBefore(Date.now());
     for (const month of (await api.getBudgetMonths())
-      .filter((m) => m < current)
+      .filter((m) => m < current && m > through)
       .sort()
       .slice(-12)) {
       const budget = await api.getBudgetMonth(month);
@@ -32,7 +49,17 @@ export async function refresh(root = ''): Promise<void> {
       ).flat();
       months.push(aggregate(month, budget.categoryGroups, entries, allowed));
     }
-    publish(root + '/snapshot', { months, currency: process.env.CURRENCY, refreshedAt: new Date().toISOString() });
+    readPolicy();
+    if (!months.length) throw Error();
+    const data = snapshot.parse({
+      policy: expected,
+      months: months.slice(-12),
+      currency: process.env.CURRENCY,
+      refreshedAt: new Date().toISOString(),
+    });
+    const latest = data.months[data.months.length - 1].month;
+    checkpoint(dir, expected, latest > through ? latest : through);
+    publish(dir, data);
   } finally {
     try {
       await api.shutdown();

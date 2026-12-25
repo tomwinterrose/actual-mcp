@@ -1,7 +1,7 @@
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { publish } from './publish.js';
-import { it, expect, vi } from 'vitest';
+import { it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { generateKeyPair, exportJWK, SignJWT } from 'jose';
 import { once } from 'node:events';
 import { aggregate } from './aggregate.js';
@@ -29,21 +29,28 @@ const row = aggregate(
   groups,
   [
     raw,
-    { ...raw, amount: 345 },
+    { ...raw, id: 'refund', amount: 345 },
     { ...raw, transfer_id: secret },
     { ...raw, category: 'b' },
     {
       ...raw,
+      id: 'split',
       subtransactions: [
         { amount: -300, category: 'a' },
         { amount: -500, category: 'b' },
       ],
     },
-    ...[30000, 11000].map((amount) => ({ amount, category: 'i' })),
+    ...[30000, 10000, 1000].map((amount) => ({ amount, category: 'i' })),
   ],
   allowed
 );
-const data = { months: [row], currency: 'USD', refreshedAt: new Date().toISOString() };
+beforeEach(() => {
+  vi.stubEnv('POLICY_SHA256', 'a'.repeat(64));
+});
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+const data = { policy: 'a'.repeat(64), months: [row], currency: 'USD', refreshedAt: new Date().toISOString() };
 it('nets refunds, counts split legs once, excludes transfers and private categories', () => {
   expect(row).toEqual({ month, income: 41000, categories: [{ ...alias, spent: 12300, budgeted: 15000 }] });
   expect(report('monthly_summary', { month }, () => data).months).toEqual([
@@ -76,15 +83,24 @@ it('requires scoped access and rejects direct protocol bypasses on loopback', as
   const issuer = 'https://issuer.example';
   const resource = 'https://budget.example/mcp';
   const { privateKey, publicKey } = await generateKeyPair('RS256');
-  const sign = (scope = 'budget.read', aud = resource, exp = '5m'): Promise<string> =>
+  const retired = await generateKeyPair('RS256');
+  const sign = (
+    scope = 'budget.read',
+    aud = resource,
+    exp = '5m',
+    iat = Math.floor(Date.now() / 1000),
+    key = privateKey,
+    subject = 'owner',
+    authority = issuer
+  ): Promise<string> =>
     new SignJWT({ scope })
       .setProtectedHeader({ alg: 'RS256', typ: 'at+jwt' })
-      .setSubject('owner')
+      .setSubject(subject)
       .setAudience(aud)
-      .setIssuer(issuer)
-      .setIssuedAt()
+      .setIssuer(authority)
+      .setIssuedAt(iat)
       .setExpirationTime(exp)
-      .sign(privateKey);
+      .sign(key);
   const read = vi.fn(() => data);
   const listener = application(resource, issuer, 'owner', { keys: [await exportJWK(publicKey)] }, read).listen(
     0,
@@ -104,7 +120,17 @@ it('requires scoped access and rejects direct protocol bypasses on loopback', as
         },
         body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
       });
-    for (const token of ['', secret, await sign(undefined, issuer), await sign(undefined, resource, '0s')])
+    for (const token of [
+      '',
+      secret,
+      await sign(undefined, issuer),
+      await sign(undefined, resource, '5m', undefined, retired.privateKey),
+      await sign(undefined, resource, '5m', undefined, privateKey, 'other'),
+      await sign(undefined, resource, '5m', undefined, privateKey, 'owner', 'https://other.invalid'),
+      await sign(undefined, resource, '0s'),
+      await sign(undefined, resource, '1h'),
+      await sign(undefined, resource, '5m', Math.floor(Date.now() / 1000) + 60),
+    ])
       expect((await call(token)).status).toBe(401);
     expect((await call(await sign('other'))).status).toBe(403);
     const token = await sign();
@@ -166,4 +192,14 @@ it('publishes only validated aggregates and keeps the last good file on failure'
     vi.restoreAllMocks();
     rmSync(dir, { recursive: true });
   }
+});
+it('suppresses zero entries, duplicate contributors and cancelling split legs', () => {
+  const extras = [
+    { ...raw, id: 'zero', amount: 0 },
+    { ...raw, id: 'cancel', subtransactions: [raw, { ...raw, amount: 12345 }] },
+  ];
+  const isolated = aggregate(month, groups, [raw, ...extras, { ...raw, id: 'second' }, raw], allowed);
+  expect(isolated.categories[0].spent).toBeNull();
+  expect(aggregate(month, groups, [raw, ...extras], allowed).categories[0].spent).toBeNull();
+  expect(() => report('monthly_budget', { month }, () => ({ ...data, policy: 'b'.repeat(64) }))).toThrow();
 });

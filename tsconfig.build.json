@@ -7,6 +7,6 @@
     "outDir": "./build",
     "rootDir": "./src"
   },
-  "include": ["src/index.ts", "src/private/exporter.ts"],
+  "include": ["src/index.ts", "src/private/exporter.ts", "src/private/worker.ts"],
   "exclude": ["node_modules", "build", "src/**/*.test.ts", "vitest.config.ts"]
 }
