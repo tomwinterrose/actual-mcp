@@ -1,0 +1,53 @@
+x-common: &common
+  user: '1000:1000'
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ['no-new-privileges:true']
+  cpus: 1
+  pids_limit: 96
+  mem_limit: 256m
+  memswap_limit: 256m
+  restart: unless-stopped
+  environment: &production
+    NODE_ENV: production
+    POLICY_SHA256: ${POLICY_SHA256:?Set the category policy digest}
+services:
+  exporter:
+    <<: *common
+    image: ghcr.io/tomwinterrose/actual-mcp-exporter:${ACTUAL_MCP_IMAGE_TAG:?Set an approved image tag}
+    platform: linux/amd64
+    mem_limit: 2g
+    memswap_limit: 2g
+    networks: [actual-only]
+    tmpfs: ['/tmp:rw,noexec,nosuid,nodev,size=1g,mode=1777']
+    environment:
+      <<: *production
+      ACTUAL_SERVER_URL: ${ACTUAL_SERVER_URL:?Set the restricted HTTPS gateway}
+      ACTUAL_BUDGET_SYNC_ID: ${ACTUAL_BUDGET_SYNC_ID:?Set the dedicated budget sync ID}
+      CURRENCY: ${CURRENCY:-USD}
+      ENCRYPTED: ${ENCRYPTED:-false}
+    secrets: [key]
+    volumes:
+      - ./private/policy:/config:ro
+      - ./private/snapshot:/snapshot
+  mcp:
+    <<: *common
+    image: ghcr.io/tomwinterrose/actual-mcp:${ACTUAL_MCP_IMAGE_TAG:?Set an approved image tag}
+    platform: linux/amd64
+    network_mode: none
+    environment:
+      <<: *production
+      RESOURCE: ${RESOURCE:?Set the canonical HTTPS MCP resource}
+      ISSUER: ${ISSUER:?Set the OAuth issuer}
+      SUBJECT: ${SUBJECT:?Set the authorized OAuth subject}
+    volumes:
+      - ./private/jwks.json:/config/jwks.json:ro
+      - ./private/snapshot:/snapshot:ro
+      - ./private/socket:/socket
+secrets:
+  key:
+    file: ./private/key
+networks:
+  actual-only:
+    external: true
+    name: actual-export-internal
