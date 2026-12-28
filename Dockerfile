@@ -1,10 +1,18 @@
-FROM node:24-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202 AS build
+FROM node:24-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202 AS compile
 WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends python3 make g++
 COPY package*.json tsconfig*.json ./
 RUN npm ci --ignore-scripts && npm rebuild better-sqlite3 --build-from-source --nodedir=/usr/local
 COPY src src
-RUN npm run build && npm prune --omit=dev --ignore-scripts
+RUN npm run build
+
+FROM compile AS test
+COPY vitest.config.ts ./
+# Unit tests use synthetic data only; deny external network access.
+RUN --network=none npm test
+
+FROM compile AS build
+RUN npm prune --omit=dev --ignore-scripts
 
 FROM node:24-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202 AS exporter
 WORKDIR /app

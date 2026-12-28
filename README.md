@@ -1,6 +1,6 @@
 # Household budget MCP
 
-This fork replaces the upstream CLI, SSE, stdio, prompts, resources and write flags. Only the four tools below ship in the MCP image. Upstream modules and tests remain for reference and reuse. The upstream registry manifest and publishing workflow have been removed. Legacy docs and e2e scripts describe the old interface and should not be used for deployment.
+This fork replaces the upstream CLI, SSE, stdio, prompts, resources and write flags. Only the four tools below ship in the MCP image. Upstream modules and tests remain for reference and reuse. The upstream registry manifest and publishing workflow have been removed; this fork has its own opt-in GHCR workflow. Legacy docs and e2e scripts describe the old interface and should not be used for deployment.
 
 ## Reports
 
@@ -16,6 +16,10 @@ Pass `{"month":"2025-02"}` to monthly tools. Pass `{"start":"2025-01","end":"202
 All amounts are signed integer cents (1234 USD cents means $12.34). Use a two-decimal currency. Each successful response includes currency, unit, UTC refreshedAt and reporting months. Months are eligible seven full UTC days after closing. The exporter retains up to 12 released months. Each month is computed once. Late corrections stay in Actual and never modify a previously released total. refreshedAt means the latest successful exporter check. Totals cover **only allowlisted, visible categories**. Unclassified activity, off-budget accounts, opening balances and linked transfers are omitted. Income follows Actual's income groups. Refunds reduce expense totals and can produce negative spending. Split legs replace parents.
 
 Income and category spending with one or two distinct nonzero parent contributions are suppressed together with dependent sums and rates (null). This includes two-paycheck months. Split contributions are netted per parent before counting. Budget allocations remain visible. Missing months return unavailable. After 24 hours the service returns stale metadata without amounts. Missing, malformed or future-dated files produce a generic tool error. Check refreshedAt and status before using results.
+
+## Container releases
+
+The [GHCR and Komodo deployment guide](docs/ghcr-komodo.md) covers publishing and installing the two separate images. The existing source-build instructions below remain available for development. Use the image-based Compose file for registry deployments; do not mix versions of the exporter and reader.
 
 ## Private deployment after review
 
