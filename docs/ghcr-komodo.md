@@ -2,6 +2,8 @@
 
 This is a two-image system: the exporter processes the ledger and the MCP reader serves sanitized snapshots. Do not deploy the upstream image or run the exporter as the remote MCP endpoint.
 
+For a full worked deployment, troubleshooting, recurring refresh, production cutover and recovery procedure, see the [operations runbook](operations-runbook.md).
+
 ## Publish after approval
 
 The **Publish isolated GHCR images** workflow uses one Linux x86-64 runner, a commit-pinned checkout action, Docker's existing build cache within that run, and the repository's built-in GITHUB_TOKEN. It runs only on stable version tags or manual dispatch; it does not publish on a PR or ordinary branch push. No Actual credentials, live budget, or private deployment files belong in CI.

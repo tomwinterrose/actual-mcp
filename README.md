@@ -21,6 +21,8 @@ Income and category spending with one or two distinct nonzero parent contributio
 
 The [GHCR and Komodo deployment guide](docs/ghcr-komodo.md) covers publishing and installing the two separate images. The existing source-build instructions below remain available for development. Use the image-based Compose file for registry deployments; do not mix versions of the exporter and reader.
 
+The [operations and recovery runbook](docs/operations-runbook.md) documents TLS, OAuth, encrypted budgets, separate test and production deployments, scheduled refreshes, cutover, backup and rollback.
+
 ## Private deployment after review
 
 1. Copy compose.example.yaml to compose.yaml outside version control in this checkout. Create private/snapshot and private/socket owned by UID/GID 1000 with mode 0700 and 0770 respectively. Keep private/ out of backups, logs and build contexts. Grant the TLS proxy group access only to the socket directory. Use a dedicated host identity or adjust both containers and directories together.
